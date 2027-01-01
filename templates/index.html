@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>CAD 图纸智能识别系统</title>
+
+    <!-- 引入 CSS 样式文件 -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='demo132') }}">
+
+</head>
+
+<body>
+
+    <h1>CAD 图纸智能识别系统 <small class="demo-tag">Demo V1.3.2</small></h1>
+
+    <p id="serviceVersion" hidden></p>
+    <script>
+    fetch('/service-version', {cache:'no-store'}).then(r => { if (!r.ok) throw Error(); return r.json(); }).then(v => {
+        if (v.service_version !== 'Demo V1.3.2') throw Error();
+    }).catch(() => {document.getElementById('serviceVersion').hidden = false; document.getElementById('serviceVersion').textContent = '后端版本无法确认，请停止旧服务并启动新版 app.py。';});
+    </script>
+    <p>请上传需要识别的 CAD 图纸。</p>
+
+    <form action="/upload" method="POST" enctype="multipart/form-data">
+
+        <input type="file" id="drawing" name="drawing" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff" required>
+
+        <button type="submit">上传图纸</button>
+
+    </form>
+
+    {% if preview_name %}
+
+    <hr>
+
+    <p>图纸上传成功！</p>
+
+    <p>文件名称：{{ original_name }}</p>
+
+    <!-- 图纸操作工具栏 -->
+    <div class="toolbar">
+
+        <button type="button" id="panMode">
+            浏览模式
+        </button>
+
+        <button type="button" id="rectMode">
+            矩形框选
+        </button>
+
+        <button type="button" id="freeMode" >
+            自由框选
+        </button>
+
+        <span class="separator"></span>
+
+        <button type="button" id="zoomOut">
+            −
+        </button>
+
+        <span id="zoomInfo">100%</span>
+
+        <button type="button" id="zoomIn">
+            ＋
+        </button>
+
+        <button type="button" id="fitView">
+            适应窗口
+        </button>
+
+        <button type="button" id="clearSelection">
+            清除选区
+        </button>
+        <button type="button" id="cropSelection">
+            裁剪选区
+        </button>
+        <span class="separator"></span>
+        <label for="aiModel">识别模型</label>
+        <select id="aiModel">
+            {% for model in models %}
+            <option value="{{ model }}" {% if model == default_model %}selected{% endif %}>{{ model }}</option>
+            {% endfor %}
+        </select>
+        <button type="button" id="recognizeSelection">识别选区</button>
+        <label for="numberStart">新增编号起点（可选）</label>
+        <input id="numberStart" type="number" min="1" max="99999999" step="1" placeholder="自动" style="width:100px">
+    </div>
+    <p class="tips">识别会将裁剪区域发送至已配置的云端模型；请仅上传已获授权的图纸。已有编号优先继承，无编号自动生成；识别结果须人工复核。</p>
+
+    <!-- 固定图纸工作区 -->
+    <div id="workspace">
+
+        <!-- 主图纸画布 -->
+        <canvas id="drawingCanvas" data-image-url="{{ url_for('preview', filename=preview_name) }}"
+            data-preview-name="{{ preview_name }}"></canvas>
+
+        <!-- 右上角缩略导航图 -->
+        <div id="minimapContainer">
+
+            <div class="minimap-title">
+                缩略导航图
+            </div>
+
+            <canvas id="minimapCanvas"></canvas>
+
+        </div>
+
+    </div>
+
+    <!-- 图纸操作信息 -->
+    <div class="statusbar">
+
+        <span id="modeInfo">当前模式：浏览模式</span>
+
+        <span id="selectionInfo">当前未选择区域</span>
+
+    </div>
+
+    <p class="tips">
+        滚轮缩放图纸，浏览模式下拖动图纸，
+        点击或拖动缩略图可快速定位。
+    </p>
+    <!-- 裁剪结果显示区域 -->
+    <div id="cropResult" hidden>
+
+        <h2>最近一次裁剪结果</h2>
+
+        <p id="cropInfo"></p>
+
+        <img id="cropImage" alt="裁剪后的图纸" hidden>
+
+    </div>
+
+
+
+    <p><label for="historyJob">历史任务ID</label> <input id="historyJob" size="36" placeholder="demo_results中的任务文件夹名"> <button type="button" id="replayJob">重新绘图（不调用模型）</button></p>
+    <section id="aiResult" hidden aria-live="polite">
+        <h2>尺寸识别结果</h2>
+        <p id="aiStatus" role="status"></p>
+        <div id="aiOutput" hidden>
+            <div class="result-actions">
+                <label><input type="checkbox" id="showBbox"> 显示定位检查框</label>
+                <a id="imageDownload" target="_blank" rel="noopener">查看原尺寸编号图</a>
+                <a id="jsonDownload">下载 JSON</a>
+                <a id="tableDownload">下载表格</a>
+            </div>
+            <img id="annotatedImage" alt="自动编号图纸" hidden>
+            <div class="result-actions">
+                <label for="fixItem">修正定位</label><select id="fixItem"></select>
+                <button type="button" id="fixLocation">框定实际尺寸文字</button>
+                <button type="button" id="cancelFix" hidden>取消</button>
+            </div>
+            <p id="fixHint" hidden>请在下方原始裁剪图中依次点击目标文字的左上角和右下角（包含公差）。</p>
+            <img id="fixImage" alt="原始裁剪图" hidden style="max-width:100%;max-height:850px;object-fit:contain;cursor:crosshair;display:none">
+            <p id="aiStats"></p>
+            <div id="aiWarnings" hidden></div>
+            <div class="table-scroll">
+                <table id="dimensionTable">
+                    <thead><tr><th>序号</th><th>类型</th><th>值</th><th>上公差</th><th>下公差</th><th>数量</th><th>描述</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <p class="tips">原图编号保留，不重复绘制；新增编号使用数字，Q为待确认编号。自动识别并非检验合格判定；请核对原始图纸。</p>
+        </div>
+    </section>
+    <!-- 引入 JavaScript 文件 -->
+    <script src="{{ url_for('static', filename='drawing.js', v='demo132') }}"></script>
+
+    {% endif %}
+
+</body>
+
+</html>
+
