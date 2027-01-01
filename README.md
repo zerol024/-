@@ -1,95 +1,155 @@
 # CAD 图纸尺寸识别系统
 
-基于本地 OCR、PDF 原生文字与矢量几何、多源融合和大模型按需辅助的机械工程图纸尺寸识别 Demo。
+系统结合本地 OCR、PDF 原生文字、OpenCV 几何检测、工程规则和按需大模型辅助，完成图纸中的尺寸识别、定位、气泡编号及结构化信息输出。
 
-## 功能
+## 主要功能
 
-- 上传 PDF 或常见图像格式，支持 PDF 多页查看。
-- 整页、矩形选区及自由选区识别，输出尺寸定位和气泡编号。
-- 提取类型、数值、上下公差、数量与工程描述，支持原编号继承及新增编号。
-- 本地 OCR 多方向识别、PDF 文字提取、几何检测、工程规则校验；大模型按需辅助存疑标注、工程描述与漏检候选。
-- 网页查看中间识别阶段，导出编号图、JSON、表格及 CSV。
-- 批量识别及可选独立评测。
+- 支持 PDF 和常见图片格式，支持 PDF 多页预览与识别。
+- 支持整页识别、矩形框选和自由框选。
+- 识别尺寸值、公差、数量、尺寸类型及工程描述。
+- 继承原图已有编号，为新增标注分配编号并绘制气泡。
+- 按需借助大模型复核存疑信息、补充候选标注及完善工程描述。
+- 支持中间识别过程查看、结果下载和批量识别。
 
-## 运行环境
+最终结果以编号图和表格的形式展示。表格包含序号、类型、值、上公差、下公差、数量及描述七个字段。
 
-建议 Windows 10/11、Python 3.10 或 3.11（64 位）。已有可用的 Python OCR 环境可直接使用。
+## 系统架构
+
+```mermaid
+flowchart TD
+    A[图纸上传与区域选择] --> B[统一识别流程]
+    B --> C[OCR文字识别]
+    B --> D[PDF文字与矢量信息提取]
+    B --> E[OpenCV几何检测]
+    C --> F[文字拼接与多源融合]
+    D --> F
+    E --> F
+    F --> G[工程规则校验与本地补漏]
+    G --> H[工程语义补充与按需模型辅助]
+    H --> I[气泡编号与结果输出]
+    I --> J[编号图与结构化表格]
+```
+
+该流程图表示系统主要功能之间的关系，具体执行分支以源码为准。
+
+## 技术栈
+
+| 技术 | 用途 |
+| --- | --- |
+| Python | 后端服务、识别调度及工程规则 |
+| Flask、Jinja2 | 网页接口与模板渲染 |
+| HTML、CSS、JavaScript | 前端布局、图纸预览及区域选择 |
+| RapidOCR、ONNX Runtime | 图纸文字识别 |
+| OpenCV、NumPy、Pillow | 图像处理、几何检测、坐标计算和标注绘制 |
+| PyMuPDF | PDF 页面渲染、文字及矢量信息提取 |
+| SciPy | 辅助数值计算 |
+| 阿里云兼容 API | 按需大模型辅助 |
+
+## 快速开始
+
+建议使用 Windows 10/11 和 64 位 Python 3.10 或 3.11。将仓库下载或克隆至本地，在包含 web.py 的项目目录下打开 Windows CMD。
 
 ### 1. 安装依赖
 
-在项目目录打开 CMD：
-
-```bat
+```cmd
 python -m venv .venv
 .venv\Scripts\activate
 python -m pip install -r requirements_task1.txt -r requirements_task1_ocr.txt
 ```
 
-也可使用已有的 Conda 环境，并用 `--ocr-python` 指定 OCR 环境的 Python 解释器。
+如果已经有安装完整依赖的 Conda 或 Python 环境，可以直接激活并使用原环境，无需重复创建虚拟环境。
 
-### 2. 配置模型
+### 2. 配置大模型
 
-```bat
+运行配置程序：
+
+```cmd
 python setup_ai.py
+```
+
+按照提示填写 API 地址、模型名称及自己的 API Key。默认模型名称为 qwen4-max，实际使用时应填写账号支持的模型名称。
+
+检查配置：
+
+```cmd
 python setup_ai.py --check
 ```
 
-按提示填写你自己的阿里云 API Key 和可用的模型名称。默认配置名称为 qwen4-max，实际可用性取决于账户和接口。配置会写入本地 `.env`，不要提交该文件。也可复制 `.env.example` 到 `.env` 后手动填写。网页混合识别需要有效模型配置；按照程序提示授权局部图像传输。请只处理获授权的图纸，不向模型传输未经许可的材料。
+配置程序会生成本地 .env 文件。请勿将真实 API Key 上传到公开仓库。
 
-### 3. 打开网页
+### 3. 启动网页
 
-```bat
-python web.py --ocr-python "%CD%\.venv\Scripts\python.exe" --check
+```cmd
+python web.py --check
+python web.py
+```
+
+检查通过并启动服务后，浏览器访问：
+
+[http://127.0.0.1:5001](http://127.0.0.1:5001)
+
+如果 OCR 环境无法自动检测，可通过参数指定实际的 Python 解释器路径。例如，使用上述虚拟环境：
+
+```cmd
 python web.py --ocr-python "%CD%\.venv\Scripts\python.exe"
 ```
 
-已有环境也可以将参数替换成实际 OCR Python 路径。访问 http://127.0.0.1:5001 ，上传图纸、选择页码和识别范围、查看结果及下载文件。
+### 4. 网页使用
 
-服务仅绑定本机地址，不是面向公网的生产部署。
+1. 上传需要识别的工程图纸。
+2. 选择页码及识别范围。
+3. 确认图像区域，开始混合识别。
+4. 查看气泡编号图和结构化结果表格。
+5. 打开中间识别过程，检查文字、几何、融合和辅助识别信息。
+6. 按需下载编号图、JSON、表格或 CSV。
 
-### 4. 批量识别（可选）
+## 批量识别
 
-```bat
-python batch_test.py "D:\your_drawings" --mode hybrid --workers 2 --ocr-python "%CD%\.venv\Scripts\python.exe"
+批量识别与网页使用相同的识别主流程，无需提前启动网页。
+
+```cmd
+python batch_test.py --workers 2
 ```
 
-默认测试全部 PDF 页；加 `--first-page` 只测试首页。
-若已有同一图纸的 OCR 缓存，可设置 `CAD_REUSE_OCR=1`；陌生图建议设为 0。
-评测脚本 `batch_eval.py` 与识别分离，需要自行准备合法、独立的参考数据（`batch_reference/reference.json`）。本仓库不附带原项目参考答案，缺少参考文件时仍可批量识别，但不会生成准确率。
+在操作菜单中选择本地 OCR 加按需大模型辅助，再选择需要处理的图纸。资源不足时可将并行数改为 1。
 
-## 系统架构
+也可以直接指定本地图纸目录：
 
-```text
-上传、预览与选区（Flask + Jinja2 + JavaScript/CSS）
-                    ↓
-              统一识别调度
-                    ↓
-   OCR / PDF 原生文字 / OpenCV 几何检测
-                    ↓
-        文字拼接、区域过滤、多源融合
-                    ↓
-       原编号关联、工程校验、局部补漏与语义补充
-                    ↓
-     按需模型辅助（局部图像与已有识别证据）
-                    ↓
-        气泡编号、定位、结果表与中间过程
+```cmd
+python batch_test.py "D:\your_drawings" --mode hybrid --workers 2
 ```
 
-| 模块 | 文件及职责 |
-|---|---|
-| 网页 | `web.py`、`app.py`、`templates/`、`static/`：上传、预览、选区、结果展示 |
-| 调度 | `pipeline.py`：组织各阶段 |
-| 基础检测 | `ocr_engine.py`、`pdf_extract.py`、`geometry_detector.py`：OCR、文字层与几何候选 |
-| 工程识别 | `region_classifier.py`、`fusion.py`、`engineering_rules.py`、`validate.py`、`recover.py`、`vector_dim.py`：区域分类、融合、规则、校验及补检 |
-| 描述 | `semantic_finish.py`、`description_finish.py`、`description_vector.py`、`description_angular.py`、`description_relation.py`：基于文字和图线证据完善对象及位置关系 |
-| 编号与定位 | `numbering.py`、`number_finish.py`、`document_numbering.py`、`bubble.py`：编号、气泡、定位及结果输出 |
-| 混合识别 | `hybrid_assist.py`、`hybrid_candidates.py`、`hybrid_context.py`、`hybrid_fusion.py`、`hybrid_missing.py`、`hybrid_views.py`、`setup_ai.py`：按需复核、模型配置与证据约束 |
-| 运行记录与评测 | `runtime_evidence.py`、`stage_debug.py`、`batch_test.py`、`batch_eval.py`：运行证据、阶段可视化、批量识别及独立评测 |
+请将示例目录替换为实际图纸所在位置。指定 hybrid 模式意味着授权按需传输局部图像。
 
-## 测试说明
+识别完成后，程序会在本地生成批量结果，供后续查看与下载。
 
-在已有的38份工程图纸（55页、873个参考检测项）上，实际批测55页全部完成，输出873项；按现有参考匹配规则，结构字段匹配858项（98.28%），数值/内容匹配866项（99.20%）。累计实际识别墙钟耗时743.5秒（双路）、模型调用68次、已记录Token 88,508。结果项总数相等不代表逐项均正确。上述指标不包含逐项人工位置及描述语义验收，也不代表陌生图纸准确率。测试数据与输出属于独立评测资料，不随源码公开。
+## 项目结构
 
-## 数据与权限
+下表按照实际仓库源码划分模块。
 
-源码包不包含客户图纸、参考答案、个人配置、OCR缓存、识别输出、旧补丁及开发日志。上传文件和结果仅在本地运行时生成；授权云端辅助时会向配置的服务发送必要局部图像及上下文。请确认项目源码与图纸的发布权限后再决定仓库可见性。未预设开源许可证；许可证由项目权利人决定。
+| 文件或目录 | 主要作用 |
+| --- | --- |
+| web.py、app.py | 网页服务、上传、预览、选区及结果接口 |
+| templates/、static/ | HTML 模板、JavaScript 交互及 CSS 样式 |
+| pipeline.py | 统一识别流程与各模块调度 |
+| ocr_engine.py | OCR、分块、旋转及局部复读 |
+| pdf_extract.py | PDF 文字层及页面信息提取 |
+| geometry_detector.py、vector_dim.py | 几何检测、矢量与栅格证据处理 |
+| fusion.py、region_classifier.py | 文字拼接、多源融合及区域过滤 |
+| engineering_rules.py、validate.py、recover.py | 工程规则、候选校验及本地补漏 |
+| numbering.py、number_finish.py、document_numbering.py、bubble.py | 原编号关联、新增编号、跨页编号及气泡绘制 |
+| description_angular.py、description_finish.py、description_relation.py、description_vector.py、semantic_finish.py | 工程描述与几何关系完善 |
+| hybrid_assist.py、hybrid_candidates.py、hybrid_context.py、hybrid_fusion.py、hybrid_missing.py、hybrid_views.py | 大模型候选筛选、上下文构建、复核及结果融合 |
+| setup_ai.py | 大模型接口配置 |
+| runtime_evidence.py、stage_debug.py | 运行证据管理与中间过程可视化 |
+| batch_test.py | 批量图纸识别及结果整理 |
+| batch_eval.py | 独立评测工具（需另行准备评测数据，常规识别无需使用） |
+| requirements_task1.txt、requirements_task1_ocr.txt | Python 依赖清单 |
+| .gitignore | 忽略本地配置、缓存及运行生成的文件 |
+
+## 使用说明
+
+- 本仓库提供运行所需的源码及依赖清单，不附带原项目图纸、人工参考答案、历史测试结果及 API 密钥。
+- 上传、预览、识别结果和批量结果等目录会在实际运行过程中按需生成。
+- 大模型辅助仅在获得授权且满足调用条件时使用；请勿上传未经授权的图纸。
+- 本项目用于本地演示与辅助识别，复杂标注和工程语义仍可能存在误差，重要工程信息需人工复核。
